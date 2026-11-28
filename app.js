@@ -2,58 +2,25 @@
 const SHEET_ID = '11FC4UKZGh3-2SoQHmenUeB2l-oGtEjQ0zFjXjYTG7og';
 const PASSWORD = 'werchow2026'; // clave de acceso — cambiala acá cuando quieras
 
-const PALETTE = {
-  teal: '#0FBAB2', tealDark: '#0C9992', terracota: '#C2622E', indigo: '#3A5FCD',
-  magenta: '#C2487A', gold: '#D9A521', purple: '#8B5FBF', green: '#2E8B57', rust: '#A6631F',
-  good: '#1E8E5A', critical: '#D6304A',
-};
-const CATEGORICAL = [PALETTE.teal, PALETTE.terracota, PALETTE.indigo, PALETTE.magenta, PALETTE.gold, PALETTE.purple, PALETTE.green, PALETTE.rust];
 const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 
-const REDUCE_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
-function hexToRgba(hex, a) {
-  const h = hex.replace('#', '');
-  const n = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
-  const r = parseInt(n.slice(0, 2), 16), g = parseInt(n.slice(2, 4), 16), b = parseInt(n.slice(4, 6), 16);
-  return `rgba(${r},${g},${b},${a})`;
-}
 
 /* ====== TEMA CLARO/OSCURO (botón manual, persiste en localStorage) ====== */
 const THEME_KEY = 'werchow_theme';
 function systemPrefersDark() { return window.matchMedia('(prefers-color-scheme: dark)').matches; }
-function activeTheme() { return localStorage.getItem(THEME_KEY) || (systemPrefersDark() ? 'dark' : 'light'); }
+function activeTheme() { let t = null; try { t = localStorage.getItem(THEME_KEY); } catch (e) {} return t || (systemPrefersDark() ? 'dark' : 'light'); }
 function applyTheme(theme, persist) {
   document.documentElement.setAttribute('data-theme', theme);
-  if (persist) localStorage.setItem(THEME_KEY, theme);
-  document.querySelectorAll('#theme-seg button').forEach(b => b.classList.toggle('active', b.dataset.theme === theme));
-  refreshChartTheme();
+  if (persist) { try { localStorage.setItem(THEME_KEY, theme); } catch (e) {} }
+  markTheme(theme);
 }
+function markTheme(theme) { document.querySelectorAll('#theme-seg button').forEach(b => { const on = b.dataset.theme === theme; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); }); }
 document.documentElement.setAttribute('data-theme', activeTheme());
-document.querySelectorAll('#theme-seg button').forEach(b => b.classList.toggle('active', b.dataset.theme === activeTheme()));
+markTheme(activeTheme());
 document.getElementById('theme-seg').addEventListener('click', e => {
   const btn = e.target.closest('button[data-theme]');
   if (btn) applyTheme(btn.dataset.theme, true);
 });
-
-let THEME = { surface: cssVar('--surface'), muted: cssVar('--muted'), border: cssVar('--border') };
-let GRID_COLOR = hexToRgba(THEME.border, .7);
-
-if (window.Chart) {
-  Chart.defaults.font.family = "'IBM Plex Sans', system-ui, sans-serif";
-  Chart.defaults.color = THEME.muted;
-  Chart.defaults.animation = REDUCE_MOTION ? false : { duration: 800, easing: 'easeOutQuart' };
-}
-
-function refreshChartTheme() {
-  THEME = { surface: cssVar('--surface'), muted: cssVar('--muted'), border: cssVar('--border') };
-  GRID_COLOR = hexToRgba(THEME.border, .7);
-  if (window.Chart) Chart.defaults.color = THEME.muted;
-  if (state.resumen.length || state.leads.length) {
-    renderTrendChart(); renderPeriodChart(); renderDistribution(); renderDonuts();
-  }
-}
 
 /* ====== GATE ====== */
 const gateEl = document.getElementById('gate');
@@ -64,38 +31,38 @@ function unlock() {
   appEl.classList.add('ready');
   boot();
 }
-if (sessionStorage.getItem('werchow_unlocked') === '1') {
-  unlock();
-} else {
-  document.getElementById('gate-btn').addEventListener('click', tryUnlock);
-  document.getElementById('gate-input').addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
-}
+document.getElementById('gate-form').addEventListener('submit', e => { e.preventDefault(); tryUnlock(); });
 function tryUnlock() {
-  const val = document.getElementById('gate-input').value;
-  if (val === PASSWORD) {
-    sessionStorage.setItem('werchow_unlocked', '1');
+  const input = document.getElementById('gate-input');
+  if (input.value.trim() === PASSWORD) {
+    try { sessionStorage.setItem('werchow_unlocked', '1'); } catch (e) {}
     unlock();
   } else {
-    document.getElementById('gate-err').textContent = 'Clave incorrecta';
+    document.getElementById('gate-err').textContent = 'Clave incorrecta. Probá de nuevo.';
+    input.select();
   }
 }
 
 /* ====== VIEW NAV ====== */
-const VIEW_TITLES = { resumen: 'Resumen', comparar: 'Comparar por período', distribucion: 'Distribución', crm: 'Leads — vista CRM' };
+const VIEW_TITLES = { resumen: 'Resumen', comparar: 'Comparar por período', distribucion: 'Distribución', crm: 'Contactos' };
 document.getElementById('nav').addEventListener('click', e => {
   const btn = e.target.closest('button[data-view]');
   if (!btn) return;
   goToView(btn.dataset.view);
 });
 function goToView(name) {
-  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+  document.querySelectorAll('#nav button').forEach(b => { const on = b.dataset.view === name; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  document.getElementById('month-control').hidden = name !== 'resumen';
+  window.scrollTo(0, 0);
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
   document.getElementById('topbar-title').textContent = VIEW_TITLES[name] || '';
-  requestAnimationFrame(() => Object.values(charts).forEach(c => c && c.resize()));
 }
 document.getElementById('emerg-chip').addEventListener('click', () => {
   goToView('crm');
   document.querySelector('#crm-tabs button[data-tab="emerg"]').click();
+  const sel = document.getElementById('crm-estado');
+  const pend = [...sel.options].find(o => /pendiente/i.test(o.value));
+  if (pend) { sel.value = pend.value; renderCrm(); }
 });
 
 /* ====== DATA FETCH ====== */
@@ -183,13 +150,36 @@ function parseResumenRows(rows) {
   return out;
 }
 
+/* ====== FORMATO (todo dato que viene de WhatsApp se escapa antes de ir al HTML) ====== */
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const MOTIVOS = { informacion: 'Información', adhesion: 'Afiliación', medico: 'Médico', pagos: 'Pagos', sepelio_consulta: 'Sepelio', sepelio_emergencia: 'Emergencia de sepelio', sucursales: 'Sucursales', enfermeria: 'Enfermería', otro: 'Otro' };
+const TEMPS = { frio: 'Frío', tibio: 'Tibio', caliente: 'Caliente', convertido: 'Convertido' };
+const motivo = k => MOTIVOS[k] || (k === 'Otros' ? 'Resto' : k);
+function localidad(v) {
+  const n = norm(v);
+  if (!n) return '';
+  if (['san salvador', 'san salvador de jujuy', 'capital'].includes(n)) return 'San Salvador';
+  if (n === 'jujuy') return 'Jujuy (sin precisar)';
+  const FIJAS = { palpala: 'Palpalá', maimara: 'Maimará', volcan: 'Volcán', leon: 'León' };
+  return FIJAS[n] || String(v).trim();
+}
+const nombre = v => { const t = String(v || '').trim(); return !t || /^(cliente|usuario)$/i.test(t) ? '' : t; };
+const digitos = v => String(v || '').replace(/\D/g, '');
+function telefono(v) { const d = digitos(v), n = d.startsWith('549') ? d.slice(3) : d; return n.length === 10 ? `${n.slice(0, 3)} ${n.slice(3, 6)}-${n.slice(6)}` : d; }
+function fechaCorta(v) {
+  const d = parseFecha(v);
+  if (!d) return esc(v);
+  const anio = d.getFullYear() !== new Date().getFullYear() ? '/' + d.getFullYear() : '';
+  return `${fmtDM(d)}${anio} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 /* ====== STATE ====== */
 const state = { leads: [], ases: [], emerg: [], interes: [], resumen: [] };
-const charts = {};
 
 const SOURCES = [
-  { key: 'leads', sheet: 'Leads', label: 'Leads', opts: { header: true } },
-  { key: 'ases', sheet: 'Leads_Asesoramiento', label: 'Interesados en adhesión', opts: { header: true } },
+  { key: 'leads', sheet: 'Leads', label: 'Contactos', opts: { header: true } },
+  { key: 'ases', sheet: 'Leads_Asesoramiento', label: 'Para asesorar', opts: { header: true } },
   { key: 'emerg', sheet: 'Leads_Emergencia_Sepelio', label: 'Emergencias sepelio', opts: { header: true } },
   { key: 'interes', sheet: 'Leads_Sepelio_Interes', label: 'Interés sepelio', opts: { header: true } },
   { key: 'resumen', sheet: 'Resumen Mensual', label: 'Resumen mensual', opts: { header: false } },
@@ -223,17 +213,17 @@ async function boot() {
     return;
   }
 
-  document.getElementById('last-update').textContent = 'Actualizado ' + new Date().toLocaleString('es-AR');
+  document.getElementById('last-update').textContent = 'Actualizado ' + new Date().toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   renderAll();
 
   if (failed.length) {
     const warn = document.createElement('div');
     warn.id = 'load-warning';
     warn.className = 'error-msg';
-    warn.style.cssText = 'grid-column:1/-1;padding:10px;font-size:.8rem;text-align:left';
+    warn.setAttribute('role', 'alert');
     warn.innerHTML = `No se pudo actualizar: ${failed.join(', ')}. Se muestran los últimos datos disponibles de eso. ` +
       '<button class="link-btn" id="retry-btn" style="display:inline">Reintentar</button>';
-    document.getElementById('kpi-row').before(warn);
+    document.querySelector('.views').prepend(warn);
     document.getElementById('retry-btn').addEventListener('click', boot);
   }
 }
@@ -243,10 +233,9 @@ function renderAll() {
   populateMonthSelect();
   renderEmergChip();
   renderKpis();
-  renderTrendChart();
-  renderPeriodChart();
+  renderTrend();
+  renderPeriod();
   renderDistribution();
-  renderDonuts();
   renderCrm();
 }
 
@@ -255,6 +244,7 @@ function renderEmergChip() {
   const pending = state.emerg.filter(r => (r.Estado || '').toLowerCase().includes('pendiente')).length;
   const chip = document.getElementById('emerg-chip');
   document.getElementById('emerg-count').textContent = pending;
+  document.getElementById('emerg-text').textContent = pending === 1 ? 'emergencia sin marcar como atendida' : 'emergencias sin marcar como atendidas';
   chip.classList.toggle('show', pending > 0);
 }
 
@@ -265,23 +255,11 @@ function populateMonthSelect() {
   state.resumen.forEach((r, i) => {
     const opt = document.createElement('option');
     opt.value = i;
-    opt.textContent = monthLabel(r.mes);
+    opt.textContent = monthLabel(r.mes) + (r.mes === monthKey(new Date()) ? ' (en curso)' : '');
     sel.appendChild(opt);
   });
   sel.selectedIndex = state.resumen.length - 1;
-  sel.addEventListener('change', renderKpis);
-}
-
-function animateNumber(el, to) {
-  if (REDUCE_MOTION || to === 0) { el.textContent = to; return; }
-  const start = performance.now(), dur = 700;
-  function step(t) {
-    const p = Math.min(1, (t - start) / dur);
-    const eased = 1 - Math.pow(1 - p, 3);
-    el.textContent = Math.round(eased * to);
-    if (p < 1) requestAnimationFrame(step);
-  }
-  requestAnimationFrame(step);
+  sel.onchange = () => { renderKpis(); renderTrend(); };
 }
 
 function renderKpis() {
@@ -291,250 +269,140 @@ function renderKpis() {
   const prev = state.resumen[idx - 1];
   const row = document.getElementById('kpi-row');
   if (!cur) { row.innerHTML = ''; return; }
-  const metrics = [
-    ['Conversaciones', cur.conversaciones, prev && prev.conversaciones],
-    ['Leads nuevos', cur.leadsNuevos, prev && prev.leadsNuevos],
-    ['Adhesiones', cur.adhesiones, prev && prev.adhesiones],
-    ['Emergencias', cur.emergencias, prev && prev.emergencias],
-    ['Calientes', cur.calientes, prev && prev.calientes],
-  ];
-  row.innerHTML = metrics.map(([label, val, prevVal], i) => {
+  const metrics = SERIES.map(s => [s.label, cur[s.key], prev && prev[s.key], s.ayuda]);
+  row.innerHTML = metrics.map(([label, val, prevVal, ayuda], i) => {
     let delta = '';
-    if (prevVal !== undefined && prevVal !== null) {
+    if (prev && cur.mes === monthKey(new Date())) {
+      // el mes en curso está incompleto: no se compara como si fuera una caída
+      delta = `<div class="delta">${monthLabel(prev.mes)} completo: ${prevVal}</div>`;
+    } else if (prevVal !== undefined && prevVal !== null) {
       const diff = val - prevVal;
       const cls = diff > 0 ? 'up' : diff < 0 ? 'down' : '';
       const arrow = diff > 0 ? '▲' : diff < 0 ? '▼' : '—';
-      delta = `<div class="delta ${cls}">${arrow} ${Math.abs(diff)} vs mes anterior</div>`;
+      delta = `<div class="delta ${cls}">${arrow} ${Math.abs(diff)} contra ${monthLabel(prev.mes)}</div>`;
     }
-    return `<div class="kpi fade-up" style="animation-delay:${i * 60}ms"><div class="label">${label}</div><div class="value num" data-target="${val}">0</div>${delta}</div>`;
+    return `<div class="kpi"><div class="label">${label}</div><div class="value num">${val}</div>${delta}<div class="help">${ayuda}</div></div>`;
   }).join('');
-  row.querySelectorAll('.value').forEach(el => animateNumber(el, +el.dataset.target));
 }
 
-/* ====== TREND CHART (monthly, from Resumen Mensual) ====== */
-function renderTrendChart() {
-  const labels = state.resumen.map(r => monthLabel(r.mes));
-  const series = [
-    { key: 'conversaciones', label: 'Conversaciones', color: CATEGORICAL[0] },
-    { key: 'leadsNuevos', label: 'Leads nuevos', color: CATEGORICAL[1] },
-    { key: 'adhesiones', label: 'Adhesiones', color: CATEGORICAL[2] },
-    { key: 'emergencias', label: 'Emergencias', color: CATEGORICAL[3] },
-    { key: 'calientes', label: 'Calientes', color: CATEGORICAL[4] },
-  ];
-  const datasets = series.map(s => ({
-    label: s.label, data: state.resumen.map(r => r[s.key]),
-    borderColor: s.color, backgroundColor: s.color,
-    pointRadius: 3, pointHoverRadius: 5, borderWidth: 2, tension: .3,
-  }));
-  if (charts.trend) charts.trend.destroy();
-  charts.trend = new Chart(document.getElementById('chart-trend'), {
-    type: 'line',
-    data: { labels, datasets },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { position: 'bottom' }, tooltip: { mode: 'index', intersect: false } },
-      interaction: { mode: 'index', intersect: false },
-      scales: { y: { beginAtZero: true, grid: { color: GRID_COLOR } }, x: { grid: { display: false } } },
-    },
-  });
-
-  const tableWrap = document.getElementById('trend-table-wrap');
-  tableWrap.innerHTML = '<table class="data-table"><thead><tr><th>Mes</th>' +
-    series.map(s => `<th>${s.label}</th>`).join('') + '</tr></thead><tbody>' +
-    state.resumen.map(r => `<tr><td>${monthLabel(r.mes)}</td>` + series.map(s => `<td>${r[s.key]}</td>`).join('') + '</tr>').join('') +
-    '</tbody></table>';
-  const toggleBtn = document.getElementById('toggle-trend-table');
-  toggleBtn.onclick = () => {
-    const showing = tableWrap.style.display !== 'none';
-    tableWrap.style.display = showing ? 'none' : 'block';
-    toggleBtn.textContent = showing ? 'Ver como tabla' : 'Ver como gráfico';
-    document.getElementById('chart-trend').style.display = showing ? 'block' : 'none';
-  };
+/* ====== GRÁFICOS DE BARRAS ====== */
+const SERIES = [
+  { key: 'conversaciones', label: 'Mensajes respondidos', ayuda: 'Mensajes que contestó el Agente IA' },
+  { key: 'leadsNuevos', label: 'Contactos nuevos', ayuda: 'Personas que escribieron por primera vez', source: 'leads', field: 'Fecha_Registro' },
+  { key: 'adhesiones', label: 'Para asesorar', ayuda: 'En la lista de asesoramiento, según su última consulta', source: 'ases', field: 'Fecha' },
+  { key: 'emergencias', label: 'Emergencias de sepelio', ayuda: 'Avisos urgentes registrados', source: 'emerg', field: 'Fecha' },
+  { key: 'calientes', label: 'Contactos calientes', ayuda: 'Preguntaron por precio o por afiliarse' },
+];
+const PERIOD_SERIES = [
+  ...SERIES.filter(s => s.source),
+  { key: 'interes', label: 'Interés en sepelio', ayuda: 'Consultas sobre el servicio, sin urgencia', source: 'interes', field: 'Fecha' },
+];
+// rows: [{ label, value, note, mark }]
+function barras(id, rows, { total } = {}) {
+  const el = document.getElementById(id);
+  if (!rows.length) { el.innerHTML = '<li class="sin-datos">Todavía no hay datos.</li>'; return; }
+  const max = Math.max(1, ...rows.map(r => r.value));
+  el.innerHTML = rows.map(r => {
+    const pct = total ? `<small>${r.value && r.value / total < .01 ? '<1' : Math.round(r.value / total * 100)}%</small>` : '';
+    return `<li${r.mark ? ' class="marcada"' : ''}><span class="bl">${esc(r.label)}${r.note ? `<small>${esc(r.note)}</small>` : ''}</span>` +
+      `<span class="bt" aria-hidden="true"><i style="width:${r.value ? Math.max(1.5, r.value / max * 100) : 0}%"></i></span><span class="bv">${r.value}${pct}</span></li>`;
+  }).join('');
+}
+function chips(id, series, actual, alElegir) {
+  const el = document.getElementById(id);
+  el.innerHTML = series.map(s => `<button type="button" data-key="${s.key}" aria-pressed="${s.key === actual}" class="${s.key === actual ? 'active' : ''}">${s.label}</button>`).join('');
+  el.onclick = e => { const b = e.target.closest('button[data-key]'); if (!b) return; alElegir(b.dataset.key); el.querySelector(`[data-key="${b.dataset.key}"]`).focus(); };
 }
 
-/* ====== PERIOD CHART (month/week toggle, from raw lead sheets) ====== */
-let currentPeriod = 'month';
+let trendKey = 'conversaciones';
+function renderTrend() {
+  chips('trend-chips', SERIES, trendKey, k => { trendKey = k; renderTrend(); });
+  const s = SERIES.find(x => x.key === trendKey);
+  document.getElementById('trend-help').textContent = s.ayuda + '. El mes elegido arriba aparece resaltado.';
+  const sel = +document.getElementById('month-select').value, hoy = monthKey(new Date());
+  barras('bars-trend', state.resumen.map((r, i) => ({ label: monthLabel(r.mes), value: r[s.key], mark: i === sel, note: r.mes === hoy ? 'en curso' : '' })).reverse());
+}
+
+let currentPeriod = 'month', periodKey = 'leadsNuevos';
 document.querySelectorAll('#period-seg button').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('#period-seg button').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
+    document.querySelectorAll('#period-seg button').forEach(b => { b.classList.toggle('active', b === btn); b.setAttribute('aria-pressed', b === btn); });
     currentPeriod = btn.dataset.period;
-    renderPeriodChart();
+    renderPeriod();
   });
 });
-function aggregate(records, dateField, keyFn) {
+function renderPeriod() {
+  chips('period-chips', PERIOD_SERIES, periodKey, k => { periodKey = k; renderPeriod(); });
+  const s = PERIOD_SERIES.find(x => x.key === periodKey), mensual = currentPeriod === 'month';
+  const keyFn = mensual ? monthKey : weekKey, labelFn = mensual ? monthLabel : weekLabel;
   const map = new Map();
-  records.forEach(r => {
-    const d = parseFecha(r[dateField]);
-    if (!d) return;
-    const k = keyFn(d);
-    map.set(k, (map.get(k) || 0) + 1);
-  });
-  return map;
-}
-function renderPeriodChart() {
-  const keyFn = currentPeriod === 'month' ? monthKey : weekKey;
-  const labelFn = currentPeriod === 'month' ? monthLabel : weekLabel;
-  const series = [
-    { name: 'Leads nuevos', records: state.leads, field: 'Fecha_Registro', color: CATEGORICAL[0] },
-    { name: 'Interesados en adhesión', records: state.ases, field: 'Fecha', color: CATEGORICAL[1] },
-    { name: 'Emergencias sepelio', records: state.emerg, field: 'Fecha', color: CATEGORICAL[2] },
-    { name: 'Interés sepelio', records: state.interes, field: 'Fecha', color: CATEGORICAL[3] },
-  ].map(s => ({ ...s, map: aggregate(s.records, s.field, keyFn) }));
-
-  const allKeys = new Set();
-  series.forEach(s => s.map.forEach((_, k) => allKeys.add(k)));
-  const sortedKeys = [...allKeys].sort();
-  const keys = currentPeriod === 'week' ? sortedKeys.slice(-16) : sortedKeys;
-
-  const datasets = series.map(s => ({
-    label: s.name, data: keys.map(k => s.map.get(k) || 0),
-    backgroundColor: s.color, borderRadius: 5, borderSkipped: false,
-  }));
-  if (charts.period) charts.period.destroy();
-  charts.period = new Chart(document.getElementById('chart-period'), {
-    type: 'bar',
-    data: { labels: keys.map(labelFn), datasets },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { position: 'bottom' } },
-      animation: REDUCE_MOTION ? false : { duration: 700, easing: 'easeOutQuart', delay: ctx => ctx.type === 'data' ? ctx.dataIndex * 18 + ctx.datasetIndex * 90 : 0 },
-      scales: { y: { beginAtZero: true, grid: { color: GRID_COLOR } }, x: { grid: { display: false } } },
-    },
-  });
+  state[s.source].forEach(r => { const d = parseFecha(r[s.field]); if (d) map.set(keyFn(d), (map.get(keyFn(d)) || 0) + 1); });
+  // períodos seguidos hasta hoy, incluidos los que quedaron en cero
+  const keys = [];
+  if (map.size) {
+    const primero = [...map.keys()].sort()[0], d = new Date();
+    let k = keyFn(d);
+    while (k >= primero && keys.length < (mensual ? 24 : 12)) {
+      keys.push(k);
+      if (mensual) d.setMonth(d.getMonth() - 1, 1); else d.setDate(d.getDate() - 7);
+      k = keyFn(d);
+    }
+  }
+  const enCurso = keyFn(new Date());
+  barras('bars-period', keys.map(k => ({ label: labelFn(k), value: map.get(k) || 0, note: k === enCurso ? 'en curso' : '' })));
+  const cerrados = keys.filter(k => k !== enCurso).slice(0, 2);
+  const resumen = document.getElementById('period-summary');
+  if (cerrados.length < 2) { resumen.textContent = s.ayuda + '.'; return; }
+  const [u, a] = cerrados.map(k => map.get(k) || 0), dif = u - a;
+  resumen.innerHTML = `<strong>${mensual ? 'Último mes completo' : 'Última semana completa'} (${labelFn(cerrados[0])}): ${u}.</strong> ` +
+    (dif ? `Son ${Math.abs(dif)} ${dif > 0 ? 'más' : 'menos'} que ${mensual ? 'en ' + labelFn(cerrados[1]) : 'la semana anterior'} (${a}).` : `Igual que ${mensual ? 'en ' + labelFn(cerrados[1]) : 'la semana anterior'}.`);
 }
 
-/* ====== DISTRIBUTION CHARTS (bars) ====== */
-function topN(map, n) {
-  const entries = [...map.entries()].sort((a, b) => b[1] - a[1]);
-  const top = entries.slice(0, n);
-  const restTotal = entries.slice(n).reduce((s, e) => s + e[1], 0);
-  if (restTotal > 0) top.push(['Otros', restTotal]);
+function ordenadas(map, n) {
+  const e = [...map.entries()].sort((a, b) => b[1] - a[1]);
+  const top = e.slice(0, n).map(([label, value]) => ({ label, value }));
+  const resto = e.slice(n).reduce((t, x) => t + x[1], 0);
+  if (resto) top.push({ label: 'Resto', value: resto });
   return top;
 }
-function barDelay(ctx) {
-  return REDUCE_MOTION ? 0 : ctx.dataIndex * 45;
-}
+function contar(rows, fn) { const m = new Map(); rows.forEach(r => [].concat(fn(r)).filter(Boolean).forEach(k => m.set(k, (m.get(k) || 0) + 1))); return m; }
 function renderDistribution() {
-  const tipoMap = new Map();
-  state.leads.forEach(r => {
-    (r.Tipo_Consulta || '').split(',').map(s => s.trim()).filter(Boolean).forEach(tag => {
-      tipoMap.set(tag, (tipoMap.get(tag) || 0) + 1);
-    });
-  });
-  const tipoTop = topN(tipoMap, 8).sort((a, b) => a[1] - b[1]);
-  if (charts.tipos) charts.tipos.destroy();
-  charts.tipos = new Chart(document.getElementById('chart-tipos'), {
-    type: 'bar',
-    data: { labels: tipoTop.map(e => e[0]), datasets: [{ data: tipoTop.map(e => e[1]), backgroundColor: PALETTE.teal, borderRadius: 5, borderSkipped: false }] },
-    options: {
-      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-      animation: { delay: barDelay },
-      plugins: { legend: { display: false } },
-      scales: { x: { beginAtZero: true, grid: { color: GRID_COLOR } }, y: { grid: { display: false } } },
-    },
-  });
-
-  const tempOrder = ['frio', 'tibio', 'caliente', 'convertido'];
-  const tempColors = { frio: '#f3c9a8', tibio: '#dd8a4d', caliente: '#a84f24', convertido: PALETTE.teal };
-  const tempCounts = {}; tempOrder.forEach(t => tempCounts[t] = 0);
-  state.leads.forEach(r => { const t = (r.Temperatura || '').trim().toLowerCase(); if (tempCounts[t] !== undefined) tempCounts[t]++; });
-  if (charts.temp) charts.temp.destroy();
-  charts.temp = new Chart(document.getElementById('chart-temp'), {
-    type: 'bar',
-    data: { labels: tempOrder.map(t => t[0].toUpperCase() + t.slice(1)), datasets: [{ data: tempOrder.map(t => tempCounts[t]), backgroundColor: tempOrder.map(t => tempColors[t]), borderRadius: 5, borderSkipped: false }] },
-    options: {
-      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-      animation: { delay: barDelay },
-      plugins: { legend: { display: false } },
-      scales: { x: { beginAtZero: true, grid: { color: GRID_COLOR } }, y: { grid: { display: false } } },
-    },
-  });
-
-  const locGroups = new Map();
-  state.leads.forEach(r => {
-    const loc = (r.Localidad || '').trim();
-    if (!loc) return;
-    const key = loc.toLowerCase();
-    if (!locGroups.has(key)) locGroups.set(key, { counts: new Map(), total: 0 });
-    const g = locGroups.get(key);
-    g.counts.set(loc, (g.counts.get(loc) || 0) + 1);
-    g.total++;
-  });
-  const locMap = new Map();
-  locGroups.forEach(g => { const label = [...g.counts.entries()].sort((a, b) => b[1] - a[1])[0][0]; locMap.set(label, g.total); });
-  const locTop = topN(locMap, 8).sort((a, b) => a[1] - b[1]);
-  if (charts.localidad) charts.localidad.destroy();
-  charts.localidad = new Chart(document.getElementById('chart-localidad'), {
-    type: 'bar',
-    data: { labels: locTop.map(e => e[0]), datasets: [{ data: locTop.map(e => e[1]), backgroundColor: PALETTE.terracota, borderRadius: 5, borderSkipped: false }] },
-    options: {
-      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-      animation: { delay: barDelay },
-      plugins: { legend: { display: false } },
-      scales: { x: { beginAtZero: true, grid: { color: GRID_COLOR } }, y: { grid: { display: false } } },
-    },
-  });
-}
-
-/* ====== DONUT CHARTS ====== */
-function renderDonut(canvasId, centerElId, legendElId, labels, data, colors) {
-  const total = data.reduce((a, b) => a + b, 0);
-  if (charts[canvasId]) charts[canvasId].destroy();
-  charts[canvasId] = new Chart(document.getElementById(canvasId), {
-    type: 'doughnut',
-    data: { labels, datasets: [{ data, backgroundColor: colors, borderColor: THEME.surface, borderWidth: 2, hoverOffset: 6 }] },
-    options: {
-      responsive: true, maintainAspectRatio: false, cutout: '68%',
-      animation: REDUCE_MOTION ? false : { animateRotate: true, animateScale: true, duration: 900, easing: 'easeOutQuart' },
-      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.label}: ${c.parsed} (${total ? Math.round(c.parsed / total * 100) : 0}%)` } } },
-    },
-  });
-  document.getElementById(centerElId).innerHTML = `<span class="n">${total}</span><span class="l">total</span>`;
-  document.getElementById(legendElId).innerHTML = labels.map((l, i) =>
-    `<div class="item"><span class="sw" style="background:${colors[i]}"></span>${l} · ${data[i]}</div>`
-  ).join('');
-}
-function renderDonuts() {
-  const catMap = new Map();
-  state.ases.forEach(r => { const c = (r.Categoria || 'Sin categoría').trim(); catMap.set(c, (catMap.get(c) || 0) + 1); });
-  const catEntries = [...catMap.entries()].sort((a, b) => b[1] - a[1]);
-  renderDonut('chart-categoria', 'donut-categoria-center', 'donut-categoria-legend',
-    catEntries.map(e => e[0]), catEntries.map(e => e[1]), CATEGORICAL);
-
-  const estMap = new Map();
-  state.interes.forEach(r => { const e = (r.Estado || 'Sin estado').trim(); estMap.set(e, (estMap.get(e) || 0) + 1); });
-  const estEntries = [...estMap.entries()].sort((a, b) => b[1] - a[1]);
-  renderDonut('chart-interes', 'donut-interes-center', 'donut-interes-legend',
-    estEntries.map(e => e[0]), estEntries.map(e => e[1]), [PALETTE.indigo, PALETTE.good, PALETTE.gold, PALETTE.magenta]);
+  barras('bars-tipos', ordenadas(contar(state.leads, r => (r.Tipo_Consulta || '').split(',').map(s => s.trim()).filter(Boolean).map(motivo)), 8));
+  const temp = Object.keys(TEMPS).map(k => ({ label: TEMPS[k], value: state.leads.filter(r => norm(r.Temperatura) === k).length }));
+  barras('bars-temp', temp, { total: temp.reduce((t, r) => t + r.value, 0) });
+  const conLoc = state.leads.filter(r => localidad(r.Localidad));
+  barras('bars-localidad', ordenadas(contar(conLoc, r => localidad(r.Localidad)), 8), { total: conLoc.length });
+  document.getElementById('loc-help').textContent = `Solo ${conLoc.length} de ${state.leads.length} contactos dijeron de dónde son.`;
+  barras('bars-categoria', ordenadas(contar(state.ases, r => (r.Categoria || 'Sin categoría').trim()), 8), { total: state.ases.length });
+  barras('bars-interes', ordenadas(contar(state.interes, r => (r.Estado || 'Sin estado').trim()), 8), { total: state.interes.length });
 }
 
 /* ====== CRM TABLE ====== */
 const TABS = {
-  leads: { data: () => state.leads, estadoField: 'Temperatura',
-    columns: ['Fecha_Registro', 'Nombre', 'Telefono', 'Localidad', 'Tipo_Consulta', 'Temperatura', 'Ultima_Interaccion'],
-    headers: ['Fecha', 'Nombre', 'Teléfono', 'Localidad', 'Motivo', 'Temperatura', 'Última interacción'] },
-  ases: { data: () => state.ases, estadoField: 'Categoria',
-    columns: ['Fecha', 'Nombre', 'Telefono', 'Localidad', 'Categoria', 'Horario_Llamada', 'Estado'],
-    headers: ['Fecha', 'Nombre', 'Teléfono', 'Localidad', 'Categoría', 'Horario', 'Estado'] },
-  emerg: { data: () => state.emerg, estadoField: 'Estado',
-    columns: ['Fecha', 'Nombre', 'Telefono', 'Localidad', 'Estado', 'Atendido_Por', 'Fecha_Cierre'],
-    headers: ['Fecha', 'Nombre', 'Teléfono', 'Localidad', 'Estado', 'Atendido por', 'Cierre'] },
-  interes: { data: () => state.interes, estadoField: 'Estado',
-    columns: ['Fecha', 'Nombre', 'Telefono', 'Localidad', 'Estado', 'En_Ventas'],
-    headers: ['Fecha', 'Nombre', 'Teléfono', 'Localidad', 'Estado', 'En ventas'] },
+  ases: { data: () => state.ases, estadoField: 'Estado', filtro: 'Estado',
+    columns: ['Fecha', 'Localidad', 'Categoria', 'Horario_Llamada', 'Estado'],
+    headers: ['Fecha', 'Localidad', 'Categoría', 'Horario para llamar', 'Estado'] },
+  emerg: { data: () => state.emerg, estadoField: 'Estado', filtro: 'Estado',
+    columns: ['Fecha', 'Localidad', 'Estado', 'Atendido_Por', 'Fecha_Cierre'],
+    headers: ['Fecha', 'Localidad', 'Estado', 'Atendido por', 'Cierre'] },
+  interes: { data: () => state.interes, estadoField: 'Estado', filtro: 'Estado',
+    columns: ['Fecha', 'Localidad', 'Estado', 'En_Ventas'],
+    headers: ['Fecha', 'Localidad', 'Estado', 'En ventas'] },
+  leads: { data: () => state.leads, estadoField: 'Temperatura', filtro: 'Temperatura',
+    columns: ['Fecha_Registro', 'Localidad', 'Tipo_Consulta', 'Temperatura', 'Ultima_Interaccion'],
+    headers: ['Primer contacto', 'Localidad', 'Motivo', 'Temperatura', 'Última vez'] },
 };
-let activeTab = 'leads';
+let activeTab = 'ases';
 let crmPage = 0;
 const PAGE_SIZE = 25;
 
 document.querySelectorAll('#crm-tabs button').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('#crm-tabs button').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
+    document.querySelectorAll('#crm-tabs button').forEach(b => { b.classList.toggle('active', b === btn); b.setAttribute('aria-pressed', b === btn); });
     activeTab = btn.dataset.tab;
     crmPage = 0;
     document.getElementById('crm-search').value = '';
+    document.getElementById('crm-estado').value = '';
     renderCrm();
   });
 });
@@ -543,52 +411,65 @@ document.getElementById('crm-estado').addEventListener('change', () => { crmPage
 document.getElementById('crm-prev').addEventListener('click', () => { if (crmPage > 0) { crmPage--; renderCrm(); } });
 document.getElementById('crm-next').addEventListener('click', () => { crmPage++; renderCrm(); });
 
-function badgeFor(field, value) {
-  if (!value) return '';
-  const v = value.trim();
-  const lower = v.toLowerCase();
-  if (['frio', 'tibio', 'caliente', 'convertido'].includes(lower)) return `<span class="badge ${lower}">${v}</span>`;
-  if (field === 'Estado' && lower.includes('pendiente')) return `<span class="badge urgente">${v}</span>`;
-  return `<span class="badge estado">${v}</span>`;
+function badgeFor(value) {
+  const v = String(value || '').trim();
+  if (!v) return '';
+  const k = norm(v);
+  if (TEMPS[k]) return `<span class="badge ${k}">${TEMPS[k]}</span>`;
+  const cls = k.includes('pendiente') ? 'urgente' : k === 'nuevo' ? 'nuevo' : k === 'contactado' ? 'convertido' : 'estado';
+  return `<span class="badge ${cls}">${esc(v)}</span>`;
 }
+function celda(col, r) {
+  const v = String(r[col] || '').trim();
+  if (col === 'Temperatura' || col === 'Estado') return badgeFor(v);
+  if (/^(Fecha|Fecha_Registro|Ultima_Interaccion|Fecha_Cierre)$/.test(col)) return v ? fechaCorta(v) : '';
+  if (col === 'Localidad') return esc(localidad(v));
+  if (col === 'Tipo_Consulta') return esc(v.split(',').map(s => s.trim()).filter(Boolean).map(motivo).join(', '));
+  return esc(v);
+}
+const WA_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.6-5.2A8.5 8.5 0 1 1 21 11.5z"/></svg>';
 
 function renderCrm() {
   const tab = TABS[activeTab];
   let rows = tab.data();
 
+  document.getElementById('crm-estado-label').textContent = tab.filtro;
   const estadoSel = document.getElementById('crm-estado');
   const distinct = [...new Set(rows.map(r => (r[tab.estadoField] || '').trim()).filter(Boolean))].sort();
   const prevVal = estadoSel.value;
-  estadoSel.innerHTML = '<option value="">Todos</option>' + distinct.map(d => `<option value="${d}">${d}</option>`).join('');
+  estadoSel.innerHTML = '<option value="">Todos</option>' + distinct.map(d => `<option value="${esc(d)}">${esc(TEMPS[d] || d)}</option>`).join('');
   if (distinct.includes(prevVal)) estadoSel.value = prevVal;
 
-  const search = document.getElementById('crm-search').value.trim().toLowerCase();
+  const search = norm(document.getElementById('crm-search').value);
+  const numero = /^[\d\s+-]+$/.test(search) ? digitos(search) : '';
   const estadoFilter = estadoSel.value;
-  if (search) rows = rows.filter(r => (r.Nombre || '').toLowerCase().includes(search) || (r.Telefono || '').includes(search) || (r.Localidad || '').toLowerCase().includes(search));
+  if (search) rows = rows.filter(r => norm(r.Nombre).includes(search) || norm(localidad(r.Localidad)).includes(search) || (numero && digitos(r.Telefono).includes(numero)));
   if (estadoFilter) rows = rows.filter(r => (r[tab.estadoField] || '').trim() === estadoFilter);
 
-  rows = rows.slice().sort((a, b) => {
-    const da = parseFecha(a.Fecha || a.Fecha_Registro) || new Date(0);
-    const db = parseFecha(b.Fecha || b.Fecha_Registro) || new Date(0);
-    return db - da;
-  });
+  rows = rows.slice().sort((a, b) => (parseFecha(b.Fecha || b.Fecha_Registro) || 0) - (parseFecha(a.Fecha || a.Fecha_Registro) || 0));
 
   const total = rows.length;
   const maxPage = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1);
   if (crmPage > maxPage) crmPage = maxPage;
   const pageRows = rows.slice(crmPage * PAGE_SIZE, crmPage * PAGE_SIZE + PAGE_SIZE);
 
-  document.querySelector('#crm-table thead').innerHTML = '<tr>' + tab.headers.map(h => `<th>${h}</th>`).join('') + '</tr>';
+  document.querySelector('#crm-table thead').innerHTML = '<tr><th scope="col">Contacto</th>' + tab.headers.map(h => `<th scope="col">${h}</th>`).join('') + '<th scope="col">WhatsApp</th></tr>';
   const tbody = document.querySelector('#crm-table tbody');
-  if (pageRows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="${tab.headers.length}" class="empty-msg">Sin resultados</td></tr>`;
+  if (!pageRows.length) {
+    tbody.innerHTML = `<tr><td colspan="${tab.headers.length + 2}" class="empty-msg">${search || estadoFilter ? 'Nada coincide con la búsqueda. Borrá el texto o elegí “Todos”.' : 'Todavía no hay registros en esta lista.'}</td></tr>`;
   } else {
-    tbody.innerHTML = pageRows.map(r => '<tr>' + tab.columns.map(c => {
-      if (c === 'Temperatura' || c === 'Estado' || (c === 'Categoria' && tab.estadoField === 'Categoria')) return `<td>${badgeFor(c, r[c])}</td>`;
-      return `<td>${r[c] || ''}</td>`;
-    }).join('') + '</tr>').join('');
+    tbody.innerHTML = pageRows.map(r => {
+      const nom = nombre(r.Nombre), d = digitos(r.Telefono);
+      const solo = /^solo consult/i.test(r.Seguimiento || '') ? ' <span class="badge solo">Solo consultó</span>' : '';
+      return `<tr><td class="who"><strong class="${nom ? '' : 'anon'}">${nom ? esc(nom) : 'Sin nombre'}</strong><span class="tel">${esc(telefono(r.Telefono))}</span>${solo}</td>` +
+        tab.columns.map((c, i) => { const html = celda(c, r); return `<td data-label="${tab.headers[i]}"${html ? '' : ' class="vacio"'}>${html}</td>`; }).join('') +
+        `<td class="act">${d.length >= 10 ? `<a class="wa" href="https://wa.me/${d}" target="_blank" rel="noopener noreferrer" aria-label="Escribir por WhatsApp a ${esc(nom || telefono(r.Telefono))}">${WA_ICON}<span>Escribir</span></a>` : ''}</td></tr>`;
+    }).join('');
   }
-  document.getElementById('crm-count').textContent = `${total} resultado${total === 1 ? '' : 's'} · página ${crmPage + 1} de ${maxPage + 1}`;
+  document.getElementById('crm-count').textContent = `${total} ${total === 1 ? 'contacto' : 'contactos'} · página ${crmPage + 1} de ${maxPage + 1}`;
   document.getElementById('crm-prev').disabled = crmPage === 0;
   document.getElementById('crm-next').disabled = crmPage >= maxPage;
 }
+let yaAbierto = false;
+try { yaAbierto = sessionStorage.getItem('werchow_unlocked') === '1'; } catch (e) {}
+if (yaAbierto) unlock();
