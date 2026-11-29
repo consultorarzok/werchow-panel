@@ -44,7 +44,8 @@ function tryUnlock() {
 }
 
 /* ====== VIEW NAV ====== */
-const VIEW_TITLES = { resumen: 'Resumen', comparar: 'Comparar por período', distribucion: 'Distribución', crm: 'Contactos' };
+const VIEW_TITLES = { resumen: 'Resumen', comparar: 'Comparar por período', distribucion: 'Distribución', crm: 'Contactos', chats: 'Chats', derivaciones: 'Derivaciones' };
+let alCambiarVista = () => {};
 document.getElementById('nav').addEventListener('click', e => {
   const btn = e.target.closest('button[data-view]');
   if (!btn) return;
@@ -56,6 +57,7 @@ function goToView(name) {
   window.scrollTo(0, 0);
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
   document.getElementById('topbar-title').textContent = VIEW_TITLES[name] || '';
+  alCambiarVista(name);
 }
 document.getElementById('emerg-chip').addEventListener('click', () => {
   goToView('crm');
@@ -463,13 +465,14 @@ function renderCrm() {
       const solo = /^solo consult/i.test(r.Seguimiento || '') ? ' <span class="badge solo">Solo consultó</span>' : '';
       return `<tr><td class="who"><strong class="${nom ? '' : 'anon'}">${nom ? esc(nom) : 'Sin nombre'}</strong><span class="tel">${esc(telefono(r.Telefono))}</span>${solo}</td>` +
         tab.columns.map((c, i) => { const html = celda(c, r); return `<td data-label="${tab.headers[i]}"${html ? '' : ' class="vacio"'}>${html}</td>`; }).join('') +
-        `<td class="act">${d.length >= 10 ? `<a class="wa" href="https://wa.me/${d}" target="_blank" rel="noopener noreferrer" aria-label="Escribir por WhatsApp a ${esc(nom || telefono(r.Telefono))}">${WA_ICON}<span>Escribir</span></a>` : ''}</td></tr>`;
+        `<td class="act">${d.length >= 10 ? `<a class="wa" href="https://wa.me/${d}" target="_blank" rel="noopener noreferrer" aria-label="Escribir por WhatsApp a ${esc(nom || telefono(r.Telefono))}">${WA_ICON}<span>Escribir</span></a><button type="button" class="ver-chat" data-chat="${d}">Ver chat</button>` : ''}</td></tr>`;
     }).join('');
   }
   document.getElementById('crm-count').textContent = `${total} ${total === 1 ? 'contacto' : 'contactos'} · página ${crmPage + 1} de ${maxPage + 1}`;
   document.getElementById('crm-prev').disabled = crmPage === 0;
   document.getElementById('crm-next').disabled = crmPage >= maxPage;
 }
+document.getElementById('crm-table').addEventListener('click', e => { const b = e.target.closest('button[data-chat]'); if (b) irAlChat(b.dataset.chat); });
 let yaAbierto = false;
 try { yaAbierto = sessionStorage.getItem('werchow_unlocked') === '1'; } catch (e) {}
 if (yaAbierto) unlock();
