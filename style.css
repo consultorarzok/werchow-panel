@@ -6,6 +6,7 @@
   --good:#53571F;--bad:#9B2C2C;--bad-bg:#F8E4DE;--info-bg:#E1ECF3;--info:#124964;--good-bg:#E9EBD3;--warm:#7A4A12;--warm-bg:#F5E8CF;
   --c-azul:#152B5E;--c-verde:#777B3B;--c-celeste:#3E84AB;--c-arcilla:#A8503C;--c-ocre:#B58A2B;--c-gris:#8A8FA3;
   --c-frio:#96BFD8;--c-tibio:#B58A2B;--c-caliente:#A8503C;
+  --dn-1:#2f7fb0;--dn-2:#b99a1c;--dn-3:#b8324a;--dn-4:#0f9a93;--dn-gris:#8A8FA3;
   --display:Larken,Georgia,'Times New Roman',serif;--body:Manrope,-apple-system,'Segoe UI',sans-serif;--r:11px;
   color-scheme:light;
 }
@@ -15,6 +16,7 @@
   --good:#C5D493;--bad:#FFB4A8;--bad-bg:#4A2430;--info-bg:#1F4258;--info:#CBE4F4;--good-bg:#3B4225;--warm:#F2D79B;--warm-bg:#4A3B1E;
   --c-azul:#6D9AD8;--c-verde:#C5D493;--c-celeste:#96BFD8;--c-arcilla:#E8927C;--c-ocre:#E0BC66;--c-gris:#9AA0B8;
   --c-frio:#96BFD8;--c-tibio:#E0BC66;--c-caliente:#E8927C;
+  --dn-1:#4f97cc;--dn-2:#b8961f;--dn-3:#d65a72;--dn-4:#2bb3ab;--dn-gris:#9AA0B8;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -232,3 +234,20 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 }
 @media (max-width:359px){.nav{grid-template-columns:repeat(3,minmax(0,1fr))}.nav button{min-height:46px}#app.ready{padding-bottom:56px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Anillo (05/12) */
+.donut { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.donut svg { width: 132px; height: 132px; flex: 0 0 auto; }
+.donut .dn-track { stroke: var(--dn-track); }
+.donut .dn-arc { transition: stroke-width .15s ease; }
+.donut .dn-arc:hover { stroke-width: 19; }
+.donut .dn-n { font-size: 22px; font-weight: 800; fill: var(--dn-ink); font-variant-numeric: tabular-nums; }
+.donut .dn-c { font-size: 10.5px; fill: var(--dn-muted); }
+.dn-leg { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; flex: 1 1 160px; min-width: 0; max-width: 380px; }
+.dn-leg li { display: grid; grid-template-columns: 12px 1fr auto 3.2em; gap: 8px; align-items: center; font-size: 13.5px; }
+.dn-leg i { width: 12px; height: 12px; border-radius: 3px; display: block; }
+.dn-leg span { min-width: 0; overflow-wrap: anywhere; color: var(--dn-ink); }
+.dn-leg b { font-variant-numeric: tabular-nums; color: var(--dn-ink); }
+.dn-leg small { text-align: right; color: var(--dn-muted); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .donut .dn-arc { transition: none; } }
+.donut { --dn-track: var(--alt); --dn-ink: var(--ink); --dn-muted: var(--muted); }

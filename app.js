@@ -371,12 +371,15 @@ function contar(rows, fn) { const m = new Map(); rows.forEach(r => [].concat(fn(
 function renderDistribution() {
   barras('bars-tipos', ordenadas(contar(state.leads, r => (r.Tipo_Consulta || '').split(',').map(s => s.trim()).filter(Boolean).map(motivo)), 8));
   const temp = Object.keys(TEMPS).map(k => ({ label: TEMPS[k], value: state.leads.filter(r => norm(r.Temperatura) === k).length }));
-  barras('bars-temp', temp, { total: temp.reduce((t, r) => t + r.value, 0) });
+  const TCOL = { frio: 'var(--dn-1)', tibio: 'var(--dn-2)', caliente: 'var(--dn-3)', convertido: 'var(--dn-4)' };
+  document.getElementById('donut-temp').innerHTML = donutHTML(Object.keys(TEMPS).map((k, i) => ({ label: temp[i].label, value: temp[i].value, color: TCOL[k] })), { centro: 'contactos', titulo: 'Temperatura del contacto' });
   const conLoc = state.leads.filter(r => localidad(r.Localidad));
   barras('bars-localidad', ordenadas(contar(conLoc, r => localidad(r.Localidad)), 8), { total: conLoc.length });
   document.getElementById('loc-help').textContent = `Solo ${conLoc.length} de ${state.leads.length} contactos dijeron de dónde son.`;
   barras('bars-categoria', ordenadas(contar(state.ases, r => (r.Categoria || 'Sin categoría').trim()), 8), { total: state.ases.length });
-  barras('bars-interes', ordenadas(contar(state.interes, r => (r.Estado || 'Sin estado').trim()), 8), { total: state.interes.length });
+  const ICOL = ['var(--dn-1)', 'var(--dn-2)', 'var(--dn-4)'];
+  const inter = ordenadas(contar(state.interes, r => (r.Estado || 'Sin estado').trim()), 8);
+  document.getElementById('donut-interes').innerHTML = inter.length ? donutHTML(inter.map((r, i) => ({ label: r.label, value: r.value, color: ICOL[i] || 'var(--dn-gris)' })), { centro: 'personas', titulo: 'Interés en sepelio por estado', total: state.interes.length }) : '<p class="sin-datos">Todavía no hay datos.</p>';
 }
 
 /* ====== CRM TABLE ====== */
@@ -476,3 +479,24 @@ document.getElementById('crm-table').addEventListener('click', e => { const b = 
 let yaAbierto = false;
 try { yaAbierto = sessionStorage.getItem('werchow_unlocked') === '1'; } catch (e) {}
 if (yaAbierto) unlock();
+
+/* Anillo (05/12): parte de un total, 2 a 4 partes. Hueco de 2px entre partes, total en el centro, leyenda con número y %,
+   detalle al pasar el mouse (title) y descripción para lectores de pantalla. Colores: variables CSS validadas (dataviz). */
+function donutHTML(items, o) {
+  o = o || {};
+  const fmt = (n) => Number(n || 0).toLocaleString('es-AR');
+  const xs = items.filter((i) => Number(i.value) > 0), total = o.total != null ? Number(o.total) : xs.reduce((t, i) => t + Number(i.value), 0);
+  const pct = (v) => (total ? (v / total < 0.01 && v > 0 ? '<1' : String(Math.round((v / total) * 100))) : '0') + '%';
+  const R = 52, C = 2 * Math.PI * R, gap = xs.length > 1 ? 2.2 : 0;
+  let off = 0;
+  const arcs = xs.map((i) => {
+    const full = (Number(i.value) / (total || 1)) * C, len = Math.max(0.6, full - gap);
+    const a = `<circle class="dn-arc" cx="60" cy="60" r="${R}" fill="none" stroke="${i.color}" stroke-width="16" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 60 60)"><title>${dnEsc(i.label)}: ${fmt(i.value)} (${pct(i.value)})</title></circle>`;
+    off += full; return a;
+  }).join('');
+  const aria = (o.titulo ? o.titulo + ': ' : '') + items.map((i) => `${i.label} ${fmt(i.value)} (${pct(Number(i.value))})`).join(', ');
+  return `<div class="donut"><svg viewBox="0 0 120 120" role="img" aria-label="${dnEsc(aria)}"><circle cx="60" cy="60" r="${R}" fill="none" class="dn-track" stroke-width="16"/>${arcs}`
+    + `<text x="60" y="58" text-anchor="middle" class="dn-n">${fmt(total)}</text><text x="60" y="75" text-anchor="middle" class="dn-c">${dnEsc(o.centro || 'total')}</text></svg>`
+    + `<ul class="dn-leg">${items.map((i) => `<li><i style="background:${i.color}"></i><span>${dnEsc(i.label)}</span><b>${fmt(i.value)}</b><small>${pct(Number(i.value))}</small></li>`).join('')}</ul></div>`;
+}
+function dnEsc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
