@@ -71,6 +71,7 @@ document.querySelectorAll('.llave').forEach(f => f.addEventListener('submit', e 
   document.querySelectorAll('.llave-err').forEach(x => { x.textContent = ''; });
   document.querySelectorAll('.privado').forEach(s => s.classList.remove('cerrado'));
   abrirPrivado(f.dataset.vista);
+  if (f.dataset.vista === 'chats' && priv.pendiente) { verChat(priv.pendiente); priv.pendiente = ''; }
 }));
 document.querySelectorAll('.cerrar-clave').forEach(b => b.addEventListener('click', () => cerrarClave('')));
 
