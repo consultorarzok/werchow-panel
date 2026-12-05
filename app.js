@@ -241,6 +241,27 @@ function renderAll() {
   renderCrm();
 }
 
+/* ====== DETALLE TOCABLE: quién está detrás de cada número ====== */
+function fichas(rows, campo) {
+  return rows.slice().sort((a, b) => (parseFecha(b[campo]) || 0) - (parseFecha(a[campo]) || 0)).map((r) => {
+    const l = state.leads.find((x) => digitos(x.Telefono) === digitos(r.Telefono)) || {};
+    return { tel: digitos(r.Telefono), name: nombre(r.Nombre) || nombre(l.Nombre), phone: telefono(r.Telefono), when: r[campo] ? fechaCorta(r[campo]) : '',
+      text: [localidad(r.Localidad), (r.Tipo_Consulta || '').split(',').map((s) => s.trim()).filter(Boolean).map(motivo).join(', '), r.Categoria, r.Estado].filter(Boolean).join(' · ') };
+  });
+}
+function verLista(title, rows, campo, sub) {
+  Drill.open({ title, sub, unit: ['registro', 'registros'], load: async () => fichas(rows, campo), pick: (x) => { irAlChat(x.tel); Drill.floating(); } });
+}
+function tocables(id, rows, fn) {
+  document.querySelectorAll('#' + id + ' li').forEach((li, i) => { const r = rows[i]; if (r && r.value) Drill.tap(li, 'Ver ' + r.label, () => fn(r, i)); });
+}
+/* barras agrupadas: "Resto" junta todo lo que no entró en el top */
+function porGrupo(id, base, claves, campo, titulo) {
+  const top = ordenadas(contar(base, claves), 8), nombres = top.map((r) => r.label).filter((l) => l !== 'Resto');
+  tocables(id, top, (r) => verLista(`${titulo}: ${r.label}`, base.filter((x) => [].concat(claves(x)).filter(Boolean).some((k) => (r.label === 'Resto' ? !nombres.includes(k) : k === r.label))), campo, 'todo el historial'));
+}
+document.getElementById('nav').addEventListener('click', () => Drill.reset());
+
 /* ====== EMERGENCY CHIP ====== */
 function renderEmergChip() {
   const pending = state.emerg.filter(r => (r.Estado || '').toLowerCase().includes('pendiente')).length;
@@ -264,6 +285,7 @@ function populateMonthSelect() {
   sel.onchange = () => { renderKpis(); renderTrend(); };
 }
 
+const delMes = (s, mes) => (state[s.source] || []).filter((r) => { const d = parseFecha(r[s.field]); return d && monthKey(d) === mes; });
 function renderKpis() {
   const sel = document.getElementById('month-select');
   const idx = +sel.value;
@@ -283,8 +305,9 @@ function renderKpis() {
       const arrow = diff > 0 ? '▲' : diff < 0 ? '▼' : '—';
       delta = `<div class="delta ${cls}">${arrow} ${Math.abs(diff)} contra ${monthLabel(prev.mes)}</div>`;
     }
-    return `<div class="kpi"><div class="label">${label}</div><div class="value num">${val}</div>${delta}<div class="help">${ayuda}</div></div>`;
+    return `<div class="kpi" data-k="${i}"><div class="label">${label}</div><div class="value num">${val}</div>${delta}<div class="help">${ayuda}</div></div>`;
   }).join('');
+  row.querySelectorAll('.kpi[data-k]').forEach((el) => { const s = SERIES[+el.dataset.k]; if (s.source && cur[s.key]) Drill.tap(el, 'Ver ' + s.label, () => verLista(`${s.label}: ${monthLabel(cur.mes)}`, delMes(s, cur.mes), s.field)); });
 }
 
 /* ====== GRÁFICOS DE BARRAS ====== */
@@ -322,7 +345,9 @@ function renderTrend() {
   const s = SERIES.find(x => x.key === trendKey);
   document.getElementById('trend-help').textContent = s.ayuda + '. El mes elegido arriba aparece resaltado.';
   const sel = +document.getElementById('month-select').value, hoy = monthKey(new Date());
-  barras('bars-trend', state.resumen.map((r, i) => ({ label: monthLabel(r.mes), value: r[s.key], mark: i === sel, note: r.mes === hoy ? 'en curso' : '' })).reverse());
+  const filas = state.resumen.map((r, i) => ({ label: monthLabel(r.mes), value: r[s.key], mes: r.mes, mark: i === sel, note: r.mes === hoy ? 'en curso' : '' })).reverse();
+  barras('bars-trend', filas);
+  if (s.source) tocables('bars-trend', filas, (f) => verLista(`${s.label}: ${f.label}`, delMes(s, f.mes), s.field));
 }
 
 let currentPeriod = 'month', periodKey = 'leadsNuevos';
@@ -351,7 +376,9 @@ function renderPeriod() {
     }
   }
   const enCurso = keyFn(new Date());
-  barras('bars-period', keys.map(k => ({ label: labelFn(k), value: map.get(k) || 0, note: k === enCurso ? 'en curso' : '' })));
+  const filas = keys.map(k => ({ k, label: labelFn(k), value: map.get(k) || 0, note: k === enCurso ? 'en curso' : '' }));
+  barras('bars-period', filas);
+  tocables('bars-period', filas, (f) => verLista(`${s.label}: ${f.label}`, state[s.source].filter((r) => { const d = parseFecha(r[s.field]); return d && keyFn(d) === f.k; }), s.field));
   const cerrados = keys.filter(k => k !== enCurso).slice(0, 2);
   const resumen = document.getElementById('period-summary');
   if (cerrados.length < 2) { resumen.textContent = s.ayuda + '.'; return; }
@@ -373,13 +400,18 @@ function renderDistribution() {
   const temp = Object.keys(TEMPS).map(k => ({ label: TEMPS[k], value: state.leads.filter(r => norm(r.Temperatura) === k).length }));
   const TCOL = { frio: 'var(--dn-1)', tibio: 'var(--dn-2)', caliente: 'var(--dn-3)', convertido: 'var(--dn-4)' };
   document.getElementById('donut-temp').innerHTML = donutHTML(Object.keys(TEMPS).map((k, i) => ({ label: temp[i].label, value: temp[i].value, color: TCOL[k] })), { centro: 'contactos', titulo: 'Temperatura del contacto' });
+  Drill.donut(document.querySelector('#donut-temp .donut'), (label) => verLista(`Temperatura: ${label}`, state.leads.filter((r) => TEMPS[norm(r.Temperatura)] === label), 'Fecha_Registro', 'todo el historial'));
   const conLoc = state.leads.filter(r => localidad(r.Localidad));
+  porGrupo('bars-tipos', state.leads, (r) => (r.Tipo_Consulta || '').split(',').map((s) => s.trim()).filter(Boolean).map(motivo), 'Fecha_Registro', 'Motivo');
   barras('bars-localidad', ordenadas(contar(conLoc, r => localidad(r.Localidad)), 8), { total: conLoc.length });
   document.getElementById('loc-help').textContent = `Solo ${conLoc.length} de ${state.leads.length} contactos dijeron de dónde son.`;
   barras('bars-categoria', ordenadas(contar(state.ases, r => (r.Categoria || 'Sin categoría').trim()), 8), { total: state.ases.length });
+  porGrupo('bars-localidad', conLoc, (r) => localidad(r.Localidad), 'Fecha_Registro', 'Localidad');
+  porGrupo('bars-categoria', state.ases, (r) => (r.Categoria || 'Sin categoría').trim(), 'Fecha', 'Categoría');
   const ICOL = ['var(--dn-1)', 'var(--dn-2)', 'var(--dn-4)'];
   const inter = ordenadas(contar(state.interes, r => (r.Estado || 'Sin estado').trim()), 8);
   document.getElementById('donut-interes').innerHTML = inter.length ? donutHTML(inter.map((r, i) => ({ label: r.label, value: r.value, color: ICOL[i] || 'var(--dn-gris)' })), { centro: 'personas', titulo: 'Interés en sepelio por estado', total: state.interes.length }) : '<p class="sin-datos">Todavía no hay datos.</p>';
+  Drill.donut(document.querySelector('#donut-interes .donut'), (label) => verLista(`Interés en sepelio: ${label}`, state.interes.filter((r) => (r.Estado || 'Sin estado').trim() === label), 'Fecha', 'todo el historial'));
 }
 
 /* ====== CRM TABLE ====== */
